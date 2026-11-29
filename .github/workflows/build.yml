@@ -20,6 +20,15 @@ jobs:
         with:
           channel: 'stable'
 
+      - name: Prepare App Icon
+        run: |
+          if [ ! -f "icon_09.png" ]; then
+            IMG=$(ls *.png *.jpg *.jpeg 2>/dev/null | head -n 1)
+            if [ -n "$IMG" ]; then
+              cp "$IMG" icon_09.png
+            fi
+          fi
+
       - name: Generate Android Project Structure
         run: flutter create --org com.eaglepower --project-name drop_09_app .
 
