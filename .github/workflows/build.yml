@@ -35,16 +35,10 @@ jobs:
       - name: Configure Firebase & Package Name Properly
         run: |
           cp google-services.json android/app/google-services.json
-          
-          # Only change applicationId so MainActivity namespace stays valid
           sed -i 's/applicationId = "com.eaglepower.drop_09_app"/applicationId = "com.eaglepower.drop09"/g' android/app/build.gradle*
           sed -i 's/applicationId "com.eaglepower.drop_09_app"/applicationId "com.eaglepower.drop09"/g' android/app/build.gradle*
-          
-          # Set minSdk to 23 for Firebase
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/g' android/app/build.gradle*
           sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 23/g' android/app/build.gradle*
-          
-          # Add Google Services plugin cleanly
           if [ -f "android/settings.gradle.kts" ]; then
             sed -i 's/id("com.android.application") version/id("com.google.gms.google-services") version "4.4.2" apply false\n    id("com.android.application") version/' android/settings.gradle.kts
             sed -i 's/id("com.android.application")/id("com.android.application")\n    id("com.google.gms.google-services")/' android/app/build.gradle.kts
@@ -52,6 +46,10 @@ jobs:
             sed -i 's/id "com.android.application" version/id "com.google.gms.google-services" version "4.4.2" apply false\n    id "com.android.application" version/' android/settings.gradle
             sed -i 's/id "com.android.application"/id "com.android.application"\n    id "com.google.gms.google-services"/' android/app/build.gradle
           fi
+
+      - name: Add WhatsApp Query to AndroidManifest
+        run: |
+          sed -i 's/<application/<queries>\n        <package android:name="com.whatsapp" \/>\n        <package android:name="com.whatsapp.w4b" \/>\n    <\/queries>\n    <application/' android/app/src/main/AndroidManifest.xml
 
       - name: Get Packages & Generate Icons
         run: |
