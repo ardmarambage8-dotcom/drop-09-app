@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -493,6 +494,7 @@ class _Reading900TabState extends State<Reading900Tab> {
         _totalGenCtrl.text = diff.toStringAsFixed(2);
       }
     }
+    setState(() {});
   }
 
   String _withUnit(String text, String unit) {
@@ -519,10 +521,24 @@ Power Drop time : ${_withUnit(_powerDropTimeCtrl.text, 'Minutes')}
 @Drop09#''';
   }
 
+  Future<void> _copyMessage() async {
+    final msg = _buildWhatsAppMessage();
+    await Clipboard.setData(ClipboardData(text: msg));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Message copied to clipboard!'),
+          backgroundColor: Color(0xFF0D47A1),
+        ),
+      );
+    }
+  }
+
   Future<void> _saveAndSendWhatsApp() async {
     setState(() => _isSaving = true);
     final dateKey = DateFormat('yyyy-MM-dd').format(_selectedDate);
     final msg = _buildWhatsAppMessage();
+    await Clipboard.setData(ClipboardData(text: msg));
 
     try {
       await _dbRef.child(dateKey).set({
@@ -536,15 +552,32 @@ Power Drop time : ${_withUnit(_powerDropTimeCtrl.text, 'Minutes')}
         'power_drop_time': _powerDropTimeCtrl.text.trim(),
         'timestamp': ServerValue.timestamp,
       });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Saved to Firebase & Copied!'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
     } catch (e) {
-      debugPrint('Save error: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Firebase Error: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
 
     setState(() => _isSaving = false);
 
     final url = Uri.parse('https://wa.me/?text=${Uri.encodeComponent(msg)}');
-    if (await canLaunchUrl(url)) {
+    try {
       await launchUrl(url, mode: LaunchMode.externalApplication);
+    } catch (e) {
+      debugPrint('WhatsApp launch error: $e');
     }
   }
 
@@ -585,23 +618,60 @@ Power Drop time : ${_withUnit(_powerDropTimeCtrl.text, 'Minutes')}
           _buildInput(_genStopCtrl, 'Generator Stop', suffix: 'Minutes', isNumber: true),
           _buildInput(_powerDropCtrl, 'Power Drop ( kW)', suffix: 'kW', isNumber: true),
           _buildInput(_powerDropTimeCtrl, 'Power Drop time', suffix: 'Minutes', isNumber: true),
-          const SizedBox(height: 16),
-          SizedBox(
+          const SizedBox(height: 8),
+          Container(
             width: double.infinity,
-            height: 52,
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF25D366),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              icon: const Icon(Icons.send),
-              label: Text(
-                _isSaving ? 'Saving...' : 'Firebase Save & Send WhatsApp (9:00)',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-              onPressed: _isSaving ? null : _saveAndSendWhatsApp,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.grey.shade200,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.grey.shade400),
             ),
+            child: SelectableText(
+              _buildWhatsAppMessage(),
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                flex: 2,
+                child: SizedBox(
+                  height: 52,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF0D47A1),
+                      side: const BorderSide(color: Color(0xFF0D47A1), width: 1.5),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: const Icon(Icons.copy),
+                    label: const Text('Copy', style: TextStyle(fontWeight: FontWeight.bold)),
+                    onPressed: _copyMessage,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 3,
+                child: SizedBox(
+                  height: 52,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF25D366),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: const Icon(Icons.send),
+                    label: Text(
+                      _isSaving ? 'Saving...' : 'Save & WhatsApp',
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                    ),
+                    onPressed: _isSaving ? null : _saveAndSendWhatsApp,
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -615,7 +685,7 @@ Power Drop time : ${_withUnit(_powerDropTimeCtrl.text, 'Minutes')}
       child: TextField(
         controller: ctrl,
         keyboardType: isNumber ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
-        onChanged: onChanged,
+        onChanged: onChanged ?? (_) => setState(() {}),
         decoration: InputDecoration(
           labelText: label,
           suffixText: suffix,
@@ -654,10 +724,23 @@ Control room :- ${_controlRoomCtrl.text.trim()}
 Ceb :- ${_cebCtrl.text.trim()}''';
   }
 
+  Future<void> _copyMessage() async {
+    await Clipboard.setData(ClipboardData(text: _buildWhatsAppMessage()));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Message copied to clipboard!'),
+          backgroundColor: Color(0xFF0D47A1),
+        ),
+      );
+    }
+  }
+
   Future<void> _saveAndSend() async {
     setState(() => _isSaving = true);
     final dateKey = DateFormat('yyyy-MM-dd').format(_selectedDate);
     final msg = _buildWhatsAppMessage();
+    await Clipboard.setData(ClipboardData(text: msg));
 
     try {
       await _dbRef.child(dateKey).set({
@@ -666,15 +749,32 @@ Ceb :- ${_cebCtrl.text.trim()}''';
         'ceb': _cebCtrl.text.trim(),
         'timestamp': ServerValue.timestamp,
       });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Saved to Firebase & Copied!'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
     } catch (e) {
-      debugPrint('Save error: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Firebase Error: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
 
     setState(() => _isSaving = false);
 
     final url = Uri.parse('https://wa.me/?text=${Uri.encodeComponent(msg)}');
-    if (await canLaunchUrl(url)) {
+    try {
       await launchUrl(url, mode: LaunchMode.externalApplication);
+    } catch (e) {
+      debugPrint('WhatsApp launch error: $e');
     }
   }
 
@@ -707,6 +807,7 @@ Ceb :- ${_cebCtrl.text.trim()}''';
           TextField(
             controller: _controlRoomCtrl,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
               labelText: 'Control room',
               filled: true,
@@ -718,6 +819,7 @@ Ceb :- ${_cebCtrl.text.trim()}''';
           TextField(
             controller: _cebCtrl,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
               labelText: 'Ceb',
               filled: true,
@@ -725,23 +827,60 @@ Ceb :- ${_cebCtrl.text.trim()}''';
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
             ),
           ),
-          const SizedBox(height: 24),
-          SizedBox(
+          const SizedBox(height: 16),
+          Container(
             width: double.infinity,
-            height: 52,
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF25D366),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              icon: const Icon(Icons.send),
-              label: Text(
-                _isSaving ? 'Saving...' : 'Firebase Save & Send WhatsApp (9:30)',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-              onPressed: _isSaving ? null : _saveAndSend,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.grey.shade200,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.grey.shade400),
             ),
+            child: SelectableText(
+              _buildWhatsAppMessage(),
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+            ),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              Expanded(
+                flex: 2,
+                child: SizedBox(
+                  height: 52,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF0D47A1),
+                      side: const BorderSide(color: Color(0xFF0D47A1), width: 1.5),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: const Icon(Icons.copy),
+                    label: const Text('Copy', style: TextStyle(fontWeight: FontWeight.bold)),
+                    onPressed: _copyMessage,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 3,
+                child: SizedBox(
+                  height: 52,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF25D366),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    icon: const Icon(Icons.send),
+                    label: Text(
+                      _isSaving ? 'Saving...' : 'Save & WhatsApp',
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                    ),
+                    onPressed: _isSaving ? null : _saveAndSend,
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -769,19 +908,27 @@ class _ShiftLogTabState extends State<ShiftLogTab> {
     if (_operatorCtrl.text.trim().isEmpty || _noteCtrl.text.trim().isEmpty) return;
 
     final nowStr = DateFormat('yyyy/MM/dd HH:mm').format(DateTime.now());
-    await _logRef.push().set({
-      'operator': _operatorCtrl.text.trim(),
-      'type': _selectedType,
-      'note': _noteCtrl.text.trim(),
-      'time': nowStr,
-      'timestamp': ServerValue.timestamp,
-    });
+    try {
+      await _logRef.push().set({
+        'operator': _operatorCtrl.text.trim(),
+        'type': _selectedType,
+        'note': _noteCtrl.text.trim(),
+        'time': nowStr,
+        'timestamp': ServerValue.timestamp,
+      });
 
-    _noteCtrl.clear();
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Shift Log added successfully!')),
-      );
+      _noteCtrl.clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Shift Log added successfully!'), backgroundColor: Colors.green),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Firebase Error: $e'), backgroundColor: Colors.red),
+        );
+      }
     }
   }
 
