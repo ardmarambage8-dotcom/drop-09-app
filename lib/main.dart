@@ -34,7 +34,7 @@ class Drop09App extends StatelessWidget {
 }
 
 // ==========================================
-// CUSTOM EP 09 LOGO WIDGET (Correct Orientation)
+// CUSTOM EP 09 LOGO WIDGET
 // ==========================================
 class EpLogoWidget extends StatelessWidget {
   final String plantNumber;
@@ -495,20 +495,26 @@ class _Reading900TabState extends State<Reading900Tab> {
     }
   }
 
+  String _withUnit(String text, String unit) {
+    final t = text.trim();
+    if (t.isEmpty) return '';
+    return '$t $unit';
+  }
+
   String _buildWhatsAppMessage() {
     final dateStr = DateFormat('yyyy/MM/dd').format(_selectedDate);
     return '''Drop 09 Power Generation Record.
 
 Date : $dateStr
 
-Power ( kW ) : ${_powerCtrl.text.trim()}
+Power ( kW ) : ${_withUnit(_powerCtrl.text, 'kW')}
 Meter Reading : ${_meterCtrl.text.trim()}
-Total Generation : ${_totalGenCtrl.text.trim()}
-CEB P. F : ${_cebPfCtrl.text.trim()}
-Generator Stop : ${_genStopCtrl.text.trim()}
+Total Generation : ${_withUnit(_totalGenCtrl.text, 'MWh')}
+CEB P. F : ${_withUnit(_cebPfCtrl.text, 'Minutes')}
+Generator Stop : ${_withUnit(_genStopCtrl.text, 'Minutes')}
 
-Power Drop ( kW) : ${_powerDropCtrl.text.trim()}
-Power Drop time : ${_powerDropTimeCtrl.text.trim()}
+Power Drop ( kW) : ${_withUnit(_powerDropCtrl.text, 'kW')}
+Power Drop time : ${_withUnit(_powerDropTimeCtrl.text, 'Minutes')}
 
 @Drop09#''';
   }
@@ -572,13 +578,13 @@ Power Drop time : ${_powerDropTimeCtrl.text.trim()}
             ),
           ),
           const SizedBox(height: 12),
-          _buildInput(_powerCtrl, 'Power ( kW )', isNumber: true),
+          _buildInput(_powerCtrl, 'Power ( kW )', suffix: 'kW', isNumber: true),
           _buildInput(_meterCtrl, 'Meter Reading', isNumber: true, onChanged: _calculateTotalGen),
-          _buildInput(_totalGenCtrl, 'Total Generation', isNumber: true),
-          _buildInput(_cebPfCtrl, 'CEB P. F', isNumber: true),
-          _buildInput(_genStopCtrl, 'Generator Stop'),
-          _buildInput(_powerDropCtrl, 'Power Drop ( kW)', isNumber: true),
-          _buildInput(_powerDropTimeCtrl, 'Power Drop time'),
+          _buildInput(_totalGenCtrl, 'Total Generation', suffix: 'MWh', isNumber: true),
+          _buildInput(_cebPfCtrl, 'CEB P. F', suffix: 'Minutes', isNumber: true),
+          _buildInput(_genStopCtrl, 'Generator Stop', suffix: 'Minutes', isNumber: true),
+          _buildInput(_powerDropCtrl, 'Power Drop ( kW)', suffix: 'kW', isNumber: true),
+          _buildInput(_powerDropTimeCtrl, 'Power Drop time', suffix: 'Minutes', isNumber: true),
           const SizedBox(height: 16),
           SizedBox(
             width: double.infinity,
@@ -603,7 +609,7 @@ Power Drop time : ${_powerDropTimeCtrl.text.trim()}
   }
 
   Widget _buildInput(TextEditingController ctrl, String label,
-      {bool isNumber = false, Function(String)? onChanged}) {
+      {String? suffix, bool isNumber = false, Function(String)? onChanged}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
@@ -612,6 +618,7 @@ Power Drop time : ${_powerDropTimeCtrl.text.trim()}
         onChanged: onChanged,
         decoration: InputDecoration(
           labelText: label,
+          suffixText: suffix,
           filled: true,
           fillColor: Colors.white,
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
