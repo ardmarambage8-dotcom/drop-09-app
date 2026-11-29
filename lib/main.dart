@@ -86,7 +86,6 @@ class _EpLogoPainter extends CustomPainter {
     final w = size.width;
     final h = size.height;
 
-    // 1. Red Pulse Wave on top-right above P
     final redPaint = Paint()
       ..color = const Color(0xFFE53935)
       ..strokeWidth = size.width * 0.055
@@ -104,7 +103,6 @@ class _EpLogoPainter extends CustomPainter {
     wavePath.lineTo(w * 0.88, h * 0.35);
     canvas.drawPath(wavePath, redPaint);
 
-    // 2. Light Blue 'E' curve on the LEFT
     final bluePaint = Paint()
       ..color = const Color(0xFF29B6F6)
       ..strokeWidth = size.width * 0.11
@@ -119,7 +117,6 @@ class _EpLogoPainter extends CustomPainter {
       bluePaint,
     );
 
-    // 3. Green 'P' on the RIGHT (stem + loop)
     final greenPaint = Paint()
       ..color = const Color(0xFF2E7D32)
       ..strokeWidth = size.width * 0.11
@@ -163,7 +160,7 @@ class _PinLockScreenState extends State<PinLockScreen> {
   Future<void> _loadPin() async {
     final prefs = await SharedPreferences.getInstance();
     setState(() {
-      _savedPin = prefs.getString('app_pin') ?? '1234';
+      _savedPin = prefs.getString('app_pin_09') ?? '1234';
     });
   }
 
@@ -175,7 +172,7 @@ class _PinLockScreenState extends State<PinLockScreen> {
       );
     } else {
       setState(() {
-        _error = 'වැරදි PIN අංකයකි! නැවත උත්සාහ කරන්න.';
+        _error = 'Incorrect PIN! Please try again.';
         _pinController.clear();
       });
     }
@@ -203,7 +200,7 @@ class _PinLockScreenState extends State<PinLockScreen> {
                     style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF0D47A1)),
                   ),
                   const SizedBox(height: 6),
-                  const Text('ඇතුළු වීමට PIN අංකය ඇතුළත් කරන්න', style: TextStyle(color: Colors.grey)),
+                  const Text('Enter PIN to unlock', style: TextStyle(color: Colors.grey)),
                   const SizedBox(height: 20),
                   TextField(
                     controller: _pinController,
@@ -265,6 +262,92 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     Reading930Tab(),
     ShiftLogTab(),
   ];
+
+  void _showChangePinDialog() async {
+    final prefs = await SharedPreferences.getInstance();
+    final currentPin = prefs.getString('app_pin_09') ?? '1234';
+    final oldPinCtrl = TextEditingController();
+    final newPinCtrl = TextEditingController();
+    String errorText = '';
+
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Row(
+            children: [
+              Icon(Icons.lock_reset, color: Color(0xFF0D47A1)),
+              SizedBox(width: 8),
+              Text('Change PIN', style: TextStyle(fontWeight: FontWeight.bold)),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: oldPinCtrl,
+                keyboardType: TextInputType.number,
+                obscureText: true,
+                maxLength: 4,
+                decoration: const InputDecoration(
+                  labelText: 'Current PIN',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: newPinCtrl,
+                keyboardType: TextInputType.number,
+                obscureText: true,
+                maxLength: 4,
+                decoration: const InputDecoration(
+                  labelText: 'New 4-Digit PIN',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              if (errorText.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(errorText, style: const TextStyle(color: Colors.red, fontSize: 13)),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF0D47A1),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () async {
+                if (oldPinCtrl.text != currentPin) {
+                  setDialogState(() => errorText = 'Current PIN is incorrect!');
+                  return;
+                }
+                if (newPinCtrl.text.length != 4) {
+                  setDialogState(() => errorText = 'New PIN must be 4 digits!');
+                  return;
+                }
+                await prefs.setString('app_pin_09', newPinCtrl.text);
+                if (context.mounted) {
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('PIN updated successfully!')),
+                  );
+                }
+              },
+              child: const Text('Save PIN'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   void _showAboutDialog() {
     showDialog(
@@ -328,9 +411,15 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
         ),
         actions: [
           IconButton(
+            icon: const Icon(Icons.key),
+            tooltip: 'Change PIN',
+            onPressed: _showChangePinDialog,
+          ),
+          IconButton(
             icon: const Icon(Icons.info_outline),
+            tooltip: 'About',
             onPressed: _showAboutDialog,
-          )
+          ),
         ],
       ),
       body: _pages[_currentIndex],
@@ -379,16 +468,20 @@ class _Reading900TabState extends State<Reading900Tab> {
   }
 
   Future<void> _fetchYesterdayReading() async {
-    final snapshot = await _dbRef.orderByKey().limitToLast(1).get();
-    if (snapshot.exists && snapshot.value != null) {
-      final map = Map<String, dynamic>.from(snapshot.value as Map);
-      final lastEntry = Map<String, dynamic>.from(map.values.first);
-      final prevMeter = double.tryParse(lastEntry['meter_reading']?.toString() ?? '');
-      if (prevMeter != null && mounted) {
-        setState(() {
-          _yesterdayMeter = prevMeter;
-        });
+    try {
+      final snapshot = await _dbRef.orderByKey().limitToLast(1).get();
+      if (snapshot.exists && snapshot.value != null) {
+        final map = Map<String, dynamic>.from(snapshot.value as Map);
+        final lastEntry = Map<String, dynamic>.from(map.values.first);
+        final prevMeter = double.tryParse(lastEntry['meter_reading']?.toString() ?? '');
+        if (prevMeter != null && mounted) {
+          setState(() {
+            _yesterdayMeter = prevMeter;
+          });
+        }
       }
+    } catch (e) {
+      debugPrint('Fetch error: $e');
     }
   }
 
@@ -425,17 +518,21 @@ Power Drop time : ${_powerDropTimeCtrl.text.trim()}
     final dateKey = DateFormat('yyyy-MM-dd').format(_selectedDate);
     final msg = _buildWhatsAppMessage();
 
-    await _dbRef.child(dateKey).set({
-      'date': DateFormat('yyyy/MM/dd').format(_selectedDate),
-      'power_kw': _powerCtrl.text.trim(),
-      'meter_reading': _meterCtrl.text.trim(),
-      'total_generation': _totalGenCtrl.text.trim(),
-      'ceb_pf': _cebPfCtrl.text.trim(),
-      'generator_stop': _genStopCtrl.text.trim(),
-      'power_drop_kw': _powerDropCtrl.text.trim(),
-      'power_drop_time': _powerDropTimeCtrl.text.trim(),
-      'timestamp': ServerValue.timestamp,
-    });
+    try {
+      await _dbRef.child(dateKey).set({
+        'date': DateFormat('yyyy/MM/dd').format(_selectedDate),
+        'power_kw': _powerCtrl.text.trim(),
+        'meter_reading': _meterCtrl.text.trim(),
+        'total_generation': _totalGenCtrl.text.trim(),
+        'ceb_pf': _cebPfCtrl.text.trim(),
+        'generator_stop': _genStopCtrl.text.trim(),
+        'power_drop_kw': _powerDropCtrl.text.trim(),
+        'power_drop_time': _powerDropTimeCtrl.text.trim(),
+        'timestamp': ServerValue.timestamp,
+      });
+    } catch (e) {
+      debugPrint('Save error: $e');
+    }
 
     setState(() => _isSaving = false);
 
@@ -458,8 +555,8 @@ Power Drop time : ${_powerDropTimeCtrl.text.trim()}
               leading: const Icon(Icons.calendar_today, color: Color(0xFF0D47A1)),
               title: Text('Date : $dateStr', style: const TextStyle(fontWeight: FontWeight.bold)),
               subtitle: _yesterdayMeter != null
-                  ? Text('ඊයේ Meter Reading: $_yesterdayMeter', style: const TextStyle(color: Colors.green))
-                  : const Text('පෙර දින Reading හමු නොවීය (පළමු දත්තය)'),
+                  ? Text('Prev. Reading: $_yesterdayMeter', style: const TextStyle(color: Colors.green))
+                  : const Text('No previous reading (First entry)'),
               trailing: TextButton(
                 onPressed: () async {
                   final picked = await showDatePicker(
@@ -470,14 +567,14 @@ Power Drop time : ${_powerDropTimeCtrl.text.trim()}
                   );
                   if (picked != null) setState(() => _selectedDate = picked);
                 },
-                child: const Text('වෙනස් කරන්න'),
+                child: const Text('Change'),
               ),
             ),
           ),
           const SizedBox(height: 12),
           _buildInput(_powerCtrl, 'Power ( kW )', isNumber: true),
           _buildInput(_meterCtrl, 'Meter Reading', isNumber: true, onChanged: _calculateTotalGen),
-          _buildInput(_totalGenCtrl, 'Total Generation (Auto / Manual)', isNumber: true),
+          _buildInput(_totalGenCtrl, 'Total Generation', isNumber: true),
           _buildInput(_cebPfCtrl, 'CEB P. F', isNumber: true),
           _buildInput(_genStopCtrl, 'Generator Stop'),
           _buildInput(_powerDropCtrl, 'Power Drop ( kW)', isNumber: true),
@@ -555,12 +652,16 @@ Ceb :- ${_cebCtrl.text.trim()}''';
     final dateKey = DateFormat('yyyy-MM-dd').format(_selectedDate);
     final msg = _buildWhatsAppMessage();
 
-    await _dbRef.child(dateKey).set({
-      'date': DateFormat('yyyy/MM/dd').format(_selectedDate),
-      'control_room': _controlRoomCtrl.text.trim(),
-      'ceb': _cebCtrl.text.trim(),
-      'timestamp': ServerValue.timestamp,
-    });
+    try {
+      await _dbRef.child(dateKey).set({
+        'date': DateFormat('yyyy/MM/dd').format(_selectedDate),
+        'control_room': _controlRoomCtrl.text.trim(),
+        'ceb': _cebCtrl.text.trim(),
+        'timestamp': ServerValue.timestamp,
+      });
+    } catch (e) {
+      debugPrint('Save error: $e');
+    }
 
     setState(() => _isSaving = false);
 
@@ -591,7 +692,7 @@ Ceb :- ${_cebCtrl.text.trim()}''';
                   );
                   if (picked != null) setState(() => _selectedDate = picked);
                 },
-                child: const Text('දිනය'),
+                child: const Text('Change'),
               ),
             ),
           ),
@@ -672,7 +773,7 @@ class _ShiftLogTabState extends State<ShiftLogTab> {
     _noteCtrl.clear();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Shift Log එක Firebase වෙත සාර්ථකව ඇතුළත් විය!')),
+        const SnackBar(content: Text('Shift Log added successfully!')),
       );
     }
   }
@@ -718,7 +819,7 @@ class _ShiftLogTabState extends State<ShiftLogTab> {
                     controller: _noteCtrl,
                     maxLines: 2,
                     decoration: const InputDecoration(
-                      labelText: 'විස්තරය (Log / Fault Details)',
+                      labelText: 'Details (Log / Fault Description)',
                       border: OutlineInputBorder(),
                     ),
                   ),
@@ -745,7 +846,7 @@ class _ShiftLogTabState extends State<ShiftLogTab> {
             stream: _logRef.orderByChild('timestamp').limitToLast(30).onValue,
             builder: (context, snapshot) {
               if (!snapshot.hasData || snapshot.data?.snapshot.value == null) {
-                return const Center(child: Text('තවමත් Shift Logs ඇතුළත් කර නොමැත.'));
+                return const Center(child: Text('No Shift Logs recorded yet.'));
               }
               final rawMap = Map<String, dynamic>.from(snapshot.data!.snapshot.value as Map);
               final items = rawMap.entries.map((e) {
